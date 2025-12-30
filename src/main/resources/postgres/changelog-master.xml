@@ -5,7 +5,20 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
          http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.8.xsd">
 
-    <!-- Включите все sql-файлы из директории resources/sql -->
-    <includeAll path="sql/" relativeToChangelogFile="true"/>
+    <!-- 1. Сначала создаем основные таблицы -->
+    <include file="sql/001_30-01-2025_init_tables.sql" relativeToChangelogFile="true"/>
+
+    <!-- 2. Затем таблицы, которые ссылаются на основные -->
+    <include file="sql/0001_01-02-2025_chat_and_player_to_chat.sql" relativeToChangelogFile="true"/>
+    <include file="sql/0002_01-02-2025_chat_and_player_to_chat.sql" relativeToChangelogFile="true"/>
+    <include file="sql/0003_01-02-2025_chat_and_player_to_chat.sql" relativeToChangelogFile="true"/>
+
+    <!-- 3. ALTER TABLE операции -->
+    <include file="sql/0003_03-02-2025_alter_table_step_to_chat.sql" relativeToChangelogFile="true"/>
+    <include file="sql/0004_03-02-2025_admin_chat_table.sql" relativeToChangelogFile="true"/>
+    <include file="sql/0005_04-02-2025_alter_table_player_info_to_chat.sql" relativeToChangelogFile="true"/>
+
+    <!-- 4. Последние изменения -->
+    <include file="sql/06-02-2025_001_alter_table_single_game_result.sql" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

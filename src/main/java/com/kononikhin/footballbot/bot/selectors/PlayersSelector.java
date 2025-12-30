@@ -148,6 +148,7 @@ public class PlayersSelector {
         var admin = adminInChatRepository.findAdminInChatByTgChatUserId(gameSessionData.getChatId());
 
         //TODO очень плохая ошибка, вернуть на старт, убрать админство, понять как воспроизвести
+        //TODO admin == null когда общение проходит в личном чате, а не групповом
         if (admin == null) {
             return;
         }

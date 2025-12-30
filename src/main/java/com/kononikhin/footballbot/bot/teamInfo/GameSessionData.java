@@ -27,6 +27,7 @@ public class GameSessionData {
     // то нужно просто сохранять текущую активную сессию со всеми потрохами и доставать ее из бд, если они не загружена
     private boolean isFinished = false;
     private boolean playersLoaded = false;
+    private boolean isUserChat = true;
     private Set<PlayerInfo> loadedPlayers = new HashSet<>();
     private Map<String, PlayerInfo> loadedPlayersToTgNames = new HashMap<>();
 

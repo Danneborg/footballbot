@@ -84,6 +84,7 @@ public class FootballBot extends TelegramLongPollingBot {
 
         Long chatId;
         String incomingMessage;
+        Boolean isUserChat;
 
         //TODO нужно научиться принимать сообщения из групповых чатов и реализовать логику обработки команд оттуда
         if (update.getMessage() != null && !update.getMessage().getChat().getType().equals("private")) {
@@ -106,15 +107,18 @@ public class FootballBot extends TelegramLongPollingBot {
 
             chatId = update.getMessage().getChatId();
             incomingMessage = update.getMessage().getText();
+            isUserChat = update.getMessage().isUserMessage();
 
         } else if (update.hasCallbackQuery()) {
 
             chatId = update.getCallbackQuery().getMessage().getChatId();
             incomingMessage = update.getCallbackQuery().getData();
+            isUserChat = update.getCallbackQuery().getMessage().isUserMessage();
 
         } else {
             chatId = 0L;
             incomingMessage = Step.UNKNOWN.getConsoleCommand();
+            isUserChat = null;
         }
 
         //TODO если в середине процесса пользак "случайно" или намеренно нажал старт, то спросить его точно ли он хочет начать все сначала, если да, то очистить инфу о нем в инмемори кэше
@@ -205,6 +209,8 @@ public class FootballBot extends TelegramLongPollingBot {
             //TODO тут сохранить всю сессию в базу
             gameSessionService.saveGameSessionData(chatId, tempGameData);
         } else if (Step.START_GAME_DAY.equals(selectedStep)) {
+
+            //TODO добавить проверку на то, что если текущий пользак не является админом ни в одном групповом чате, то вернуть его в меню
             messageToSend = gameSessionDataSelector.createMessage(chatId, incomingMessage, userCurrentStep.get(chatId), userRosters);
 
         } else {
