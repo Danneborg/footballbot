@@ -17,6 +17,7 @@ import org.telegram.telegrambots.bots.TelegramLongPollingBot;
 import org.telegram.telegrambots.meta.api.methods.ParseMode;
 import org.telegram.telegrambots.meta.api.methods.commands.SetMyCommands;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.commands.BotCommand;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
@@ -56,6 +57,8 @@ public class FootballBot extends TelegramLongPollingBot {
     private final Map<Long, Step> userCurrentStep = new ConcurrentHashMap<>();
     //Для экспериментов над отправкой последнего сообщения если полученная команда не найдена или нарушает логику
     private final Map<Long, SendMessage> userLastMessage = new ConcurrentHashMap<>();
+    //Хранение ID последних отправленных сообщений для возможности их редактирования
+    private final Map<Long, Long> userLastMessageId = new ConcurrentHashMap<>();
     /**
      * TODO переместить это в БД
      * TODO Один пользак может одновременно иметь только один игровой день
@@ -167,10 +170,14 @@ public class FootballBot extends TelegramLongPollingBot {
                 var keyboard = Utils.createKeyBoard(Step.DEFAULT_BUTTON);
                 messageToSend = Utils.createMessage(chatId, keyboard, selectedStep);
             } else {
+                // Создаем копию сообщения, чтобы не изменять оригинал в userLastMessage
                 var tempMessageText = "<b>Выбранный шаг или команда не существует, отображено сообщение с предыдущего шага!</b>\n" + lastMessage.getText();
-                lastMessage.setText(tempMessageText);
-                messageToSend = lastMessage;
-                messageToSend.setParseMode(ParseMode.HTML);
+                messageToSend = SendMessage.builder()
+                        .chatId(lastMessage.getChatId())
+                        .text(tempMessageText)
+                        .replyMarkup(lastMessage.getReplyMarkup())
+                        .parseMode(ParseMode.HTML)
+                        .build();
             }
 
         } else if (Step.PLAYER_SELECTION_TRIGGERS.contains(selectedStep)) {
@@ -206,11 +213,15 @@ public class FootballBot extends TelegramLongPollingBot {
             messageToSend = statisticSelector.createMessage(chatId, tempGameData, userCurrentStep, Step.FINISH_A_GAME_DAY.getConsoleCommand());
             messageToSend.setReplyMarkup(Utils.createKeyBoard(Step.DEFAULT_BUTTON));
             userRosters.remove(chatId);
+            // Очищаем ID последнего сообщения, чтобы следующая сессия начиналась с нового сообщения
+            userLastMessageId.remove(chatId);
             //TODO тут сохранить всю сессию в базу
             gameSessionService.saveGameSessionData(chatId, tempGameData);
         } else if (Step.START_GAME_DAY.equals(selectedStep)) {
 
             //TODO добавить проверку на то, что если текущий пользак не является админом ни в одном групповом чате, то вернуть его в меню
+            // Очищаем ID последнего сообщения, чтобы начать новую игровую сессию с нового сообщения
+            userLastMessageId.remove(chatId);
             messageToSend = gameSessionDataSelector.createMessage(chatId, incomingMessage, userCurrentStep.get(chatId), userRosters);
 
         } else {
@@ -225,7 +236,15 @@ public class FootballBot extends TelegramLongPollingBot {
                 .orElse(null);
         chatStepService.addStep(userCurrentStep, chatId, selectedStep, incomingMessage, gameSessionDataId);
         userLastMessage.put(chatId, messageToSend);
-        sendMessage(messageToSend);
+        
+        // Проверяем, есть ли уже сообщение в этом чате
+        if (userLastMessageId.containsKey(chatId)) {
+            // Редактируем предыдущее сообщение
+            editMessage(messageToSend);
+        } else {
+            // Отправляем новое сообщение
+            sendMessage(messageToSend);
+        }
     }
 
     @Override
@@ -235,9 +254,39 @@ public class FootballBot extends TelegramLongPollingBot {
 
     private void sendMessage(SendMessage messageToSend) {
         try {
-            execute(messageToSend);
+            var sentMessage = execute(messageToSend);
+            // Сохраняем ID отправленного сообщения
+            if (sentMessage != null && sentMessage.hasMessage()) {
+                userLastMessageId.put(Long.valueOf(messageToSend.getChatId()), (long) sentMessage.getMessageId());
+            }
         } catch (TelegramApiException e) {
             log.error("Ошибка отправки сообщения", e);
+        }
+    }
+
+    private void editMessage(SendMessage originalMessage) {
+        try {
+            Long chatId = Long.valueOf(originalMessage.getChatId());
+            Long messageId = userLastMessageId.get(chatId);
+            
+            if (messageId != null) {
+                EditMessageText editMessage = EditMessageText.builder()
+                        .chatId(chatId.toString())
+                        .messageId(messageId.intValue())
+                        .text(originalMessage.getText())
+                        .replyMarkup(originalMessage.getReplyMarkup())
+                        .parseMode(originalMessage.getParseMode())
+                        .build();
+                
+                execute(editMessage);
+            } else {
+                // Если нет ID предыдущего сообщения, отправляем новое
+                sendMessage(originalMessage);
+            }
+        } catch (TelegramApiException e) {
+            log.error("Ошибка редактирования сообщения", e);
+            // Если редактирование не удалось, отправляем новое сообщение
+            sendMessage(originalMessage);
         }
     }
 
